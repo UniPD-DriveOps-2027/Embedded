@@ -725,23 +725,19 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 			}
 
 
-			// ---------- ACTUATION - SPEED ----------
+// ---------- ACTUATION - SPEED ----------
 
-			if(abs(speedRef) == 0.00 || abs(motorPWM)<0.00001)
+if (fabs(speedRef) == 0.00 || fabs(motorPWM) < 0.00001) {
 				drive_pwm(0);
-			else
-				speedRef = speedRef;
-//				printf("s\n\r");//drive_pwm(motorPWM);
+			} else {
+				drive_pwm(motorPWM);
+			}
 		} else {
 			//stop(steerRef);
 			drive_pwm(0);
 		}
 
-		drive_pwm(speedTarget);
 
-
-		// Drive with pwm from topics
-		//drive_pwm(speedTarget);
 
 		//for plotting on SWM graph
 		//input=(float32_t)carSpeed;
