@@ -73,7 +73,7 @@ typedef StaticTask_t osStaticThreadDef_t;
 
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
-#define TRANSMISSION_RATIO 		14.6 / 2		// 16/2	// both wheels placed on the ground are rotating at 1/16th of the motor's speed
+#define TRANSMISSION_RATIO 		(14.6 / 2)		// 16/2	// both wheels placed on the ground are rotating at 1/16th of the motor's speed
 #define STEER_DEG2PWM_RATIO 	0.0009505		// [deg] -> [pwm]
 #define STEER_DEG2PWM_OFFSET	0.07620			// [pwm]
 #define MOTOR_SPEED_OFFSET 		0.075568        // [pwm]: The zero default where motors are stop
@@ -425,13 +425,6 @@ void StartDefaultTask(void *argument)
   HAL_TIM_Base_Start_IT(&htim11); // PID SPEED CONTROL
   HAL_TIM_Base_Start_IT(&htim10); // PUBLISH TIMER
 
-  HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_1);// DC MOTOR PWM
-  HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);// SERVO PWM
-	//HAL_TIM_Base_Start(&htim4);// ENCODER COUNTER
-  HAL_TIM_Encoder_Start(&htim4, TIM_CHANNEL_ALL);
-  HAL_TIM_Base_Start_IT(&htim11);// ENCODER SPEED AND SPEED CONTROL
-  HAL_TIM_Base_Start_IT(&htim10);// PUBLISH TIMER
-
   speedTarget = 0.0;
   speedRef 	= 0.0;
   steerRef 	= 0.0;
@@ -674,14 +667,18 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 
 		double DT = ((ENC_COUNT_MAX + 1) / 1e6); //0.001s  [s]
 		// ---------- ENCODER SPEED ----------
-
-		encoderCount = (int16_t)__HAL_TIM_GET_COUNTER(&htim3);	// (int16_t) cast to [-2^15 ; 2^15]
-		__HAL_TIM_SET_COUNTER(&htim3,0);
-		motorSpeed = ((double)encoderCount / 1024.0) / DT; 		// [rps]: motor speed
-
-		encoderCount = (int16_t)__HAL_TIM_GET_COUNTER(&htim4);	// (int16_t) cast to [-2^15 ; 2^15]
-		motorSpeed = ((double)encoderCount / 2048.0) / DT; 		// [rps]: motor speed
-
+	
+		static uint16_t prevEncoderCount = 0;
+		static bool encoderInitialized = false;
+		uint16_t currentEncoderCount = (uint16_t)__HAL_TIM_GET_COUNTER(&htim3);
+		if (!encoderInitialized) {
+			prevEncoderCount = currentEncoderCount;
+			encoderInitialized = true;
+		}
+		encoderCount = (int16_t)(uint16_t)(currentEncoderCount - prevEncoderCount); // wrap-safe 16-bit delta
+		prevEncoderCount = currentEncoderCount;
+		motorSpeed = ((double)encoderCount / 1024.0) / DT;      // [rps]: motor speed (verify 1024 vs 2048 on hardware)
+		
 		fir_in_arm = (float32_t)motorSpeed;
 		arm_fir_f32(&fir_instance, &fir_in_arm, &fir_out_arm,1);
 		wheelSpeedfiltered = (double)fir_out_arm / TRANSMISSION_RATIO;	// [rps]: wheel speed
